@@ -1,6 +1,7 @@
--- Training tab: the beast-training planner. Pick a pet ability to see each
--- rank and the beasts that teach it, where they are, whether you can tame
--- them now, and a map pin.
+-- Ability guide, the Pet Care tab's second bookmark: the beast-training
+-- planner. Pick a pet ability to see each rank (and the pet level it
+-- needs) and the beasts that teach it, where they are, whether you can
+-- tame them now, and a map pin.
 --
 -- What each beast teaches comes from the game data (Classic's spell sets,
 -- Data/PetSpells.lua), overridden by what PetDex records right after tames.
@@ -67,13 +68,16 @@ local function TaughtIndex()
     return index
 end
 
--- Families that can learn an ability ("All families", or the ones listed).
+-- Families that can learn an ability, from the game's pet skill lines
+-- (Data/PetAbilities.lua).
 local function FamiliesFor(name)
-    if name == "Bite" or name == "Claw" or name == "Cower" then return "Most families" end
+    for _, shared in ipairs(ns.SharedPetAbilities or {}) do
+        if shared == name then return "Every family" end
+    end
     local matches = {}
-    for familyName, family in pairs(ns.Families or {}) do
-        if family.ability == name or family.move == name then
-            table.insert(matches, familyName)
+    for familyName, list in pairs(ns.FamilyAbilities or {}) do
+        for _, ability in ipairs(list) do
+            if ability == name then table.insert(matches, familyName) end
         end
     end
     table.sort(matches)
@@ -108,7 +112,7 @@ local function Create(parent)
     list:EnableMouseWheel(true)
     list:SetScript("OnMouseWheel", function(_, delta)
         view.listOffset = math.max(0, view.listOffset - delta * 3)
-        ns.DexViews.training.Refresh(view)
+        ns.AbilityGuide.Refresh(view)
     end)
 
     local detail = Skin.CreateInset(view)
@@ -139,7 +143,7 @@ local function Create(parent)
         view.page = math.max(1, math.min(view.pages or 1, view.page + delta))
         if view.page ~= before then
             Skin.PlaySound("page")
-            ns.DexViews.training.Refresh(view)
+            ns.AbilityGuide.Refresh(view)
         end
     end
     view.prev:SetScript("OnClick", function() Turn(-1) end)
@@ -168,7 +172,7 @@ local function AbilityRow(view, index)
         if view.selected ~= self.ability then
             ns.Skin.PlaySound("select")
             view.selected, view.page = self.ability, 1
-            ns.DexViews.training.Refresh(view)
+            ns.AbilityGuide.Refresh(view)
         end
     end)
     view.abilityRows[index] = row
@@ -212,7 +216,7 @@ local function Line(view, index)
         local lookID = self.npcID and ns:GetLooks(self.npcID)[1]
         if lookID then
             ns.Skin.PlaySound("select")
-            ns:OpenDexAt(lookID)
+            ns:OpenDexAt(lookID, self.npcID)
         end
     end)
     view.lines[index] = line
@@ -311,7 +315,8 @@ local function Refresh(view)
     local entries = {}
     for _, rank in ipairs(ranks) do
         local better = known[name] and rank > known[name]
-        table.insert(entries, { heading = ("Rank %d%s"):format(rank,
+        local level = ns.RankLevel and ns:RankLevel(name, rank)
+        table.insert(entries, { heading = ("Rank %d%s%s"):format(rank, level and GREY:format(("  ·  pet level %d"):format(level)) or "",
             better and "  |cff40ff40(higher than yours)|r" or (known[name] and GREY:format("  (known)") or "")) })
         local npcs = index[name][rank]
         table.sort(npcs, function(a, b) return (MinLevel(ns:GetBeast(a)) or 0) < (MinLevel(ns:GetBeast(b)) or 0) end)
@@ -354,4 +359,11 @@ local function Refresh(view)
     view.next:SetEnabled(view.page < view.pages)
 end
 
-ns.DexViews.training = { Create = Create, Refresh = Refresh }
+-- Open on one ability.
+local function Select(view, name)
+    if view.selected ~= name then
+        view.selected, view.page = name, 1
+    end
+end
+
+ns.AbilityGuide = { Create = Create, Refresh = Refresh, Select = Select }

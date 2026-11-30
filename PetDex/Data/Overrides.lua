@@ -26,3 +26,17 @@ for npcID, fields in pairs(OVERRIDES) do
         end
     end
 end
+
+-- Look names, when the one made from the game's file names reads badly:
+-- [lookID] = { skin = "...", modelName = "..." } (lookIDs in Data/Looks.lua).
+local LOOK_NAMES = {
+}
+
+for lookID, fields in pairs(LOOK_NAMES) do
+    local look = ns.LookData and ns.LookData[lookID]
+    if look then
+        for key, value in pairs(fields) do
+            look[key] = value
+        end
+    end
+end

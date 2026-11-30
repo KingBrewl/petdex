@@ -111,7 +111,7 @@ local function CreateRow(view, index)
         local lookID = self.data and ns:GetLooks(self.data.npcID)[1]
         if lookID then
             ns.Skin.PlaySound("select")
-            ns:OpenDexAt(lookID)
+            ns:OpenDexAt(lookID, self.data.npcID)
         end
     end)
     view.rows[index] = row

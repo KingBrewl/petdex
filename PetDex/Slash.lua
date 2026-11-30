@@ -11,7 +11,7 @@ local TOGGLES = {
 
 local function PrintStatus()
     local stats = ns:GetStats()
-    ns:Print(("Documented %d/%d beasts, %d tamed. Rare and unique tamed: %d/%d.")
+    ns:Print(("Documented %d/%d looks, %d tamed. Rare and unique beasts tamed: %d/%d.")
         :format(stats.seen, stats.total, stats.tamed, stats.raresTamed, stats.rares))
     if stats.unverified > 0 then
         ns:Print(("%d beasts found in the wild are waiting to be confirmed tameable."):format(stats.unverified))
@@ -28,6 +28,9 @@ local function PrintHelp()
     ns:Print("v" .. ns.version .. " commands:")
     print("  /petdex - open or close the dex")
     print("  /petdex status - collection summary in chat")
+    print("  /petdex roll - roll the Daily Tame Challenge")
+    print("  /petdex pet - open Pet Care")
+    print("  /petdex petinfo - what PetDex can read about your pet (for bug reports)")
     print("  /petdex tooltip | announce | toasts | mouseover | debug - toggle a setting")
     print("  /petdex probe [unit] - debug: test reading a unit's model (default target)")
     print("  /petdex lab [displayID | npc:<id>] - debug: model lab window (default target)")
@@ -43,6 +46,12 @@ SlashCmdList.PETDEX = function(message)
     local command, argument = message:lower():match("^%s*(%S*)%s*(.-)%s*$")
     if command == "" then
         ns:ToggleDex()
+    elseif command == "roll" or command == "spin" then
+        ns:OpenDexTab("challenge", { roll = true })
+    elseif command == "petinfo" then
+        ns.Pet.Report()
+    elseif command == "pet" or command == "pets" then
+        ns:OpenDexTab("pets", { care = true })
     elseif command == "status" then
         PrintStatus()
     elseif command == "probe" then

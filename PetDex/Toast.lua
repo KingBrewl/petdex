@@ -164,32 +164,39 @@ ShowNext = function()
     toast.icon:Hide()
     toast.stage.frame:Show()
 
-    local rarityColor = ns.RARITY_COLORS[info.rarity] or ns.RARITY_COLORS.common
-    local rare = info.rarity ~= "common"
+    -- A rare or unique NPC is announced by its own name, rarity and model.
+    local rareBeast = entry.npcID and ns:GetBeast(entry.npcID)
+    local rarity = rareBeast and rareBeast.rarity or info.rarity
+    local rarityColor = ns.RARITY_COLORS[rarity] or ns.RARITY_COLORS.common
+    local rare = rarity ~= "common"
     local title
     if entry.kind == "tamed" then
-        title = "Beast tamed!"
+        title = rare and ((rarity == "unique" and "Unique" or "Rare") .. " beast tamed!") or "Beast tamed!"
     elseif rare then
-        title = (info.rarity == "unique" and "Unique" or "Rare") .. " beast documented!"
+        title = (rarity == "unique" and "Unique" or "Rare") .. " beast documented!"
     else
         title = "New beast documented"
     end
+    if entry.challenge then
+        title = ("Challenge complete!  (%s)"):format(ns.DurationShort and ns.DurationShort(entry.challenge) or "")
+    end
     toast.title:SetText(title)
-    toast.name:SetText(info.label)
+    toast.name:SetText(rareBeast and rareBeast.name or info.fullName)
     toast.name:SetTextColor(rarityColor[1], rarityColor[2], rarityColor[3])
-    local zone = ns:GetBeastZone(info.beast)
+    local zone = ns:GetBeastZone(rareBeast or info.beast)
     toast.sub:SetText(zone and (info.family .. "  ·  " .. zone) or info.family)
     toast.progress:SetText(ProgressText(info))
     local accent = (entry.kind == "tamed" or rare) and rarityColor or GOLD
     ns.Skin.SetBorderColor(toast, accent)
     ns.Skin.SetBorderColor(toast.slot, accent)
 
-    toast.stage:SetBeast({ npcID = info.npcID, displayID = info.displayID,
-        state = entry.kind == "tamed" and "tamed" or "seen", rarity = info.rarity, spirit = info.spirit })
+    toast.stage:SetBeast({ npcID = entry.npcID or info.npcID,
+        displayID = entry.npcID and ns:GetSourceDisplay(entry.lookID, entry.npcID) or info.displayID,
+        state = entry.kind == "tamed" and "tamed" or "seen", rarity = rarity, spirit = info.spirit })
     toast.elapsed = 0
     toast:SetAlpha(1)
     toast:Show()
-    PlayToastSound(entry.kind, info.rarity)
+    PlayToastSound(entry.kind, rarity)
 end
 
 function ns:ShowAchievementToast(def)
@@ -235,7 +242,8 @@ function ns:TestToast(kind)
 end
 
 -- Called by Collection.lua. kind: "seen" (newly documented) or "tamed".
-function ns:ShowDiscovery(lookID, kind)
+-- npcID: a rare or unique beast, announced by its own name.
+function ns:ShowDiscovery(lookID, kind, npcID)
     if not self.db.settings.toasts then return end
     -- A tame replaces a queued "documented" toast for the same look.
     for i = #queue, 1, -1 do
@@ -243,8 +251,15 @@ function ns:ShowDiscovery(lookID, kind)
             table.remove(queue, i)
         end
     end
-    table.insert(queue, { lookID = lookID, kind = kind })
+    table.insert(queue, { lookID = lookID, kind = kind, npcID = npcID })
     if not current then
         ShowNext()
     end
+end
+
+-- A completed Daily Tame Challenge (Challenge.lua): the beast, gold, the big sound.
+function ns:ShowChallengeToast(lookID, npcID, seconds)
+    if not self.db.settings.toasts then return end
+    table.insert(queue, { lookID = lookID, kind = "tamed", npcID = npcID, challenge = seconds })
+    if not current then ShowNext() end
 end

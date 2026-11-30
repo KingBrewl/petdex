@@ -3,7 +3,7 @@
 -- What a beast teaches when tamed, by spell set (Data/Beasts.lua's petSpells
 -- field). Spell sets come from the Classic Era client's CreatureSpellData
 -- (1.15.9.70576); WoW Forever's client doesn't ship that table.
--- Only spells that are pet abilities in WoW Forever (1.60.1.71091,
+-- Only spells that are pet abilities in WoW Forever (1.60.1.71139,
 -- SkillLineAbility) are kept, named from Forever's SpellName and Spell.
 -- World of Warcraft data is copyright Blizzard Entertainment.
 --

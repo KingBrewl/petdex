@@ -199,6 +199,10 @@ local SOUNDS = {
     tab = { "IG_CHARACTER_INFO_TAB", "IG_MAINMENU_OPTION_CHECKBOX_ON" },
     select = { "IG_MAINMENU_OPTION_CHECKBOX_ON", "U_CHAT_SCROLL_BUTTON" },
     pin = { "UI_MAP_WAYPOINT_SUPER_TRACK_ON", "MAP_PING" },
+    -- Daily Tame Challenge roll: a tick per card, a fanfare on landing.
+    tick = { "U_CHAT_SCROLL_BUTTON", "IG_MAINMENU_OPTION_CHECKBOX_ON" },
+    spin = { "UI_GARRISON_MISSION_COMPLETE_ENCOUNTER_CHANCE", "IG_QUEST_LIST_OPEN", "IG_SPELLBOOK_OPEN" },
+    land = { "UI_LEGENDARY_LOOT_TOAST", "UI_EPICLOOT_TOAST", "LEVELUPSOUND", "IG_QUEST_LIST_COMPLETE" },
 }
 
 function Skin.PlaySound(purpose)
@@ -209,4 +213,289 @@ function Skin.PlaySound(purpose)
             return
         end
     end
+end
+
+---------------------------------------------------------------------------
+-- Dungeon Journal art
+--
+-- The Journal's pieces live in two files, addressed by texture coordinates.
+-- The coordinates are copied from Blizzard_EncounterJournal.xml as WoW
+-- Forever ships it (1.60.1), so every piece is the game's own.
+---------------------------------------------------------------------------
+local EJ_FILE = "Interface\\EncounterJournal\\UI-EncounterJournalTextures"
+local EJ = {
+    -- key = { left, right, top, bottom, width, height }
+    DungeonButtonUp = { 0.00195313, 0.34179688, 0.42871094, 0.52246094, 174, 96 },
+    DungeonButtonDown = { 0.00195313, 0.34179688, 0.33300781, 0.42675781, 174, 96 },
+    DungeonButtonHighlight = { 0.34570313, 0.68554688, 0.33300781, 0.42675781, 174, 96 },
+    DungeonNameBg = { 0.34570313, 0.84570313, 0.42871094, 0.49121094, 256, 64 },
+    BossButtonUp = { 0.00195313, 0.63671875, 0.21386719, 0.26757813, 325, 55 },
+    BossButtonDown = { 0.00195313, 0.63671875, 0.10253906, 0.15625000, 325, 55 },
+    BossButtonHighlight = { 0.00195313, 0.63671875, 0.15820313, 0.21191406, 325, 55 },
+    BossNameShadow = { 0.00195313, 0.77343750, 0.26953125, 0.33105469, 395, 63 },
+    LeftPageHeader = { 0, 0.755859375, 0.9599609375, 1, 387, 41 },
+    RightPageHeader = { 0.755859375, 0, 0.9599609375, 1, 387, 41 },
+    HeaderOverview = { 0.359375, 0.99609375, 0.8525390625, 0.880859375, 327, 30 },
+    TabUnselected = { 0.25585938, 0.37890625, 0.90332031, 0.95898438, 63, 57 },
+    TabSelected = { 0.12890625, 0.25195313, 0.90332031, 0.95898438, 63, 57 },
+    TabHighlight = { 0.00195313, 0.12500000, 0.90332031, 0.95898438, 63, 57 },
+    TabAbilitiesSelected = { 0.806640625, 0.8984375, 0.70703125, 0.748046875, 48, 43 },
+    TabAbilitiesUnselected = { 0.904296875, 0.99609375, 0.70703125, 0.748046875, 48, 43 },
+    TabModelSelected = { 0.8046875, 0.900390625, 0.662109375, 0.705078125, 48, 43 },
+    TabModelUnselected = { 0.90234375, 1, 0.662109375, 0.705078125, 48, 43 },
+    TabBossSelected = { 0.90234375, 0.99609375, 0.26953125, 0.31152344, 48, 43 },
+    TabBossUnselected = { 0.85546875, 0.94921875, 0.52441406, 0.56640625, 48, 43 },
+    TabLootSelected = { 0.63281250, 0.72656250, 0.61816406, 0.66015625, 48, 43 },
+    TabLootUnselected = { 0.73046875, 0.82421875, 0.61816406, 0.66015625, 48, 43 },
+    AbilityIconBorder = { 0.00195313, 0.04101563, 0.00097656, 0.02050781, 20, 20 },
+}
+Skin.EJ = EJ
+
+-- Draw one Journal piece on a texture. sized: also give it the piece's size.
+function Skin.SetEJ(texture, key, sized)
+    local piece = EJ[key]
+    texture:SetTexture(EJ_FILE)
+    texture:SetTexCoord(piece[1], piece[2], piece[3], piece[4])
+    if sized then texture:SetSize(piece[5], piece[6]) end
+    return texture
+end
+
+-- Use an atlas when the client has it; returns false (and does nothing)
+-- when it doesn't.
+function Skin.SetAtlas(texture, atlas)
+    if texture.SetAtlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
+        return pcall(texture.SetAtlas, texture, atlas) and true or false
+    end
+    return false
+end
+
+-- Ink for text on parchment: dark, without the drop shadow light fonts use.
+Skin.INK = { 0.18, 0.11, 0.05 }
+Skin.INK_SOFT = { 0.38, 0.27, 0.15 }
+Skin.INK_GOOD = { 0.05, 0.38, 0.05 }
+Skin.INK_WARN = { 0.6, 0.18, 0.02 }
+Skin.PAGE_TITLE = { 0.902, 0.788, 0.671 } -- the Journal's titles, on its dark header bands
+Skin.INK_RARITY = {
+    common = { 0.18, 0.11, 0.05 },
+    rare = { 0, 0.3, 0.68 },
+    unique = { 0.44, 0.12, 0.62 },
+}
+
+-- "|cffRRGGBBtext|r" in a colour.
+function Skin.Color(color, text)
+    return ("|cff%02x%02x%02x%s|r"):format(math.floor(color[1] * 255), math.floor(color[2] * 255),
+        math.floor(color[3] * 255), text)
+end
+
+function Skin.Ink(fontString, color)
+    color = color or Skin.INK
+    fontString:SetTextColor(color[1], color[2], color[3])
+    fontString:SetShadowOffset(0, 0)
+    return fontString
+end
+
+-- The Journal's open book: two parchment pages filling parent. Returns the
+-- frame, with .left and .right page frames to lay content out in.
+function Skin.CreateJournalPages(parent)
+    local book = CreateFrame("Frame", nil, parent)
+    book.bg = book:CreateTexture(nil, "BACKGROUND")
+    book.bg:SetAllPoints()
+    book.bg:SetTexture("Interface\\EncounterJournal\\UI-EJ-JournalBG")
+    book.bg:SetTexCoord(0, 0.766601562, 0, 0.830078125)
+    book.left = CreateFrame("Frame", nil, book)
+    book.left:SetPoint("TOPLEFT")
+    book.left:SetPoint("BOTTOMRIGHT", book, "BOTTOM", -4, 0)
+    book.right = CreateFrame("Frame", nil, book)
+    book.right:SetPoint("TOPRIGHT")
+    book.right:SetPoint("BOTTOMLEFT", book, "BOTTOM", 4, 0)
+    return book
+end
+
+-- A page's dark header band (the Journal's page header shadow) with a title.
+function Skin.CreatePageHeader(page, side)
+    local band = page:CreateTexture(nil, "BACKGROUND", nil, 3)
+    Skin.SetEJ(band, side == "right" and "RightPageHeader" or "LeftPageHeader")
+    band:SetHeight(41)
+    band:SetPoint("TOPLEFT", 0, -11)
+    band:SetPoint("TOPRIGHT", 0, -11)
+    local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("LEFT", band, "LEFT", 24, 1)
+    title:SetPoint("RIGHT", band, "RIGHT", -16, 1)
+    title:SetJustifyH("LEFT")
+    title:SetWordWrap(false)
+    title:SetTextColor(Skin.PAGE_TITLE[1], Skin.PAGE_TITLE[2], Skin.PAGE_TITLE[3])
+    title.band = band
+    return title
+end
+
+-- A section heading on parchment: the Journal's "Overview" band, with text.
+function Skin.CreateSectionHeader(parent, text, width)
+    local header = CreateFrame("Frame", nil, parent)
+    header:SetSize(width or 327, 26)
+    local band = header:CreateTexture(nil, "BACKGROUND")
+    Skin.SetEJ(band, "HeaderOverview")
+    band:SetAllPoints()
+    header.text = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    header.text:SetPoint("LEFT", 12, 0)
+    header.text:SetText(text or "")
+    return header
+end
+
+-- Text on parchment that wraps to its anchors' width.
+function Skin.CreatePageText(parent, template, color)
+    local text = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlight")
+    text:SetJustifyH("LEFT")
+    text:SetJustifyV("TOP")
+    text:SetSpacing(2)
+    Skin.Ink(text, color)
+    return text
+end
+
+-- The paper frame the Journal puts around a boss model, and the dark band
+-- its name sits on, over a beast stage. Returns the overlay; .name is the
+-- name string.
+function Skin.FrameModel(parent, stage)
+    local overlay = CreateFrame("Frame", nil, parent)
+    overlay:SetPoint("TOPLEFT", stage.frame, "TOPLEFT", -2, 2)
+    overlay:SetPoint("BOTTOMRIGHT", stage.frame, "BOTTOMRIGHT", 2, -2)
+    overlay:SetFrameLevel(stage.model:GetFrameLevel() + 2)
+    local paper = overlay:CreateTexture(nil, "OVERLAY")
+    paper:SetTexture("Interface\\EncounterJournal\\UI-EJ-BossModelPaperFrame")
+    paper:SetTexCoord(0.767578125, 0, 0, 0.828125)
+    paper:SetAllPoints()
+    local shadow = overlay:CreateTexture(nil, "OVERLAY", nil, 1)
+    Skin.SetEJ(shadow, "BossNameShadow")
+    shadow:SetPoint("BOTTOMLEFT", 4, 2)
+    shadow:SetPoint("BOTTOMRIGHT", -4, 2)
+    shadow:SetHeight(56)
+    local name = overlay:CreateFontString(nil, "OVERLAY", "QuestTitleFontBlackShadow")
+    name:SetPoint("BOTTOMLEFT", 12, 10)
+    name:SetPoint("BOTTOMRIGHT", -12, 10)
+    name:SetJustifyH("CENTER")
+    name:SetWordWrap(false)
+    overlay.name = name
+    overlay.shadow = shadow
+    -- Clicks go through to the model, so it can still be turned.
+    overlay:EnableMouse(false)
+    return overlay
+end
+
+-- A bookmark tab on the window's right edge, like the Journal's. glyph: a
+-- Journal glyph ("Abilities", "Model", "Boss", "Loot") or an icon file.
+function Skin.CreateSideTab(parent, glyph, tooltip)
+    local tab = CreateFrame("Button", nil, parent)
+    tab:SetSize(63, 57)
+    tab.normal = tab:CreateTexture(nil, "BACKGROUND")
+    tab.normal:SetAllPoints()
+    local highlight = tab:CreateTexture(nil, "HIGHLIGHT")
+    highlight:SetAllPoints()
+    Skin.SetEJ(highlight, "TabHighlight")
+    highlight:SetBlendMode("ADD")
+    tab.icon = tab:CreateTexture(nil, "ARTWORK")
+    if EJ["Tab" .. glyph .. "Selected"] then
+        tab.glyph = glyph
+        tab.icon:SetSize(48, 43)
+        tab.icon:SetPoint("CENTER", -4, 0)
+    else
+        tab.icon:SetTexture(glyph)
+        tab.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        tab.icon:SetSize(26, 26)
+        tab.icon:SetPoint("CENTER", -5, 0)
+    end
+    function tab:SetSelected(selected)
+        Skin.SetEJ(self.normal, selected and "TabSelected" or "TabUnselected")
+        if self.glyph then
+            Skin.SetEJ(self.icon, "Tab" .. self.glyph .. (selected and "Selected" or "Unselected"))
+        else
+            self.icon:SetDesaturated(not selected)
+            self.icon:SetAlpha(selected and 1 or 0.75)
+        end
+    end
+    tab:SetSelected(false)
+    if tooltip then
+        tab:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(tooltip, 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    return tab
+end
+
+-- Show a spell's tooltip when region is hovered (plus a line of our own).
+function Skin.SpellTooltip(region, spellID, extra)
+    region:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if spellID and GameTooltip.SetSpellByID and pcall(GameTooltip.SetSpellByID, GameTooltip, spellID) then
+            if extra then GameTooltip:AddLine(extra, 1, 0.82, 0, true) end
+        elseif extra then
+            GameTooltip:SetText(extra, 1, 1, 1, 1, true)
+        end
+        GameTooltip:Show()
+    end)
+    region:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+-- A spell icon in the Journal's ability border.
+function Skin.CreateAbilityIcon(parent, size)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetSize(size, size)
+    button.icon = button:CreateTexture(nil, "ARTWORK")
+    button.icon:SetAllPoints()
+    button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    button.border = button:CreateTexture(nil, "OVERLAY")
+    Skin.SetEJ(button.border, "AbilityIconBorder")
+    button.border:SetPoint("TOPLEFT", -3, 3)
+    button.border:SetPoint("BOTTOMRIGHT", 3, -3)
+    return button
+end
+
+-- A simple breadcrumb bar like the Journal's: Home > Cat > Black Panther.
+-- crumbs: { { text, onClick }, ... }; the last one is the current page.
+function Skin.CreateBreadcrumbs(parent)
+    local bar = CreateFrame("Frame", nil, parent)
+    bar:SetHeight(28)
+    bar.buttons = {}
+    function bar:SetCrumbs(crumbs)
+        local previous
+        for i, crumb in ipairs(crumbs) do
+            local button = self.buttons[i]
+            if not button then
+                button = CreateFrame("Button", nil, self, "UIPanelButtonTemplate")
+                button:SetHeight(24)
+                button.arrow = self:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+                button.arrow:SetText(">")
+                self.buttons[i] = button
+            end
+            button:SetText(crumb.text)
+            local fontString = button:GetFontString()
+            button:SetWidth(math.max(60, (fontString and fontString:GetStringWidth() or 60) + 28))
+            button:ClearAllPoints()
+            button.arrow:ClearAllPoints()
+            if previous then
+                button.arrow:SetPoint("LEFT", previous, "RIGHT", 4, 0)
+                button.arrow:Show()
+                button:SetPoint("LEFT", button.arrow, "RIGHT", 4, 0)
+            else
+                button.arrow:Hide()
+                button:SetPoint("LEFT", 0, 0)
+            end
+            local isCurrent = i == #crumbs
+            button:SetEnabled(not isCurrent and crumb.onClick ~= nil)
+            button:SetScript("OnClick", function()
+                if crumb.onClick then
+                    Skin.PlaySound("page")
+                    crumb.onClick()
+                end
+            end)
+            button:Show()
+            previous = button
+        end
+        for i = #crumbs + 1, #self.buttons do
+            self.buttons[i]:Hide()
+            self.buttons[i].arrow:Hide()
+        end
+    end
+    return bar
 end

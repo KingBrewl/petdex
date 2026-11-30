@@ -6,6 +6,8 @@
 -- dates achievements were earned are saved (ns.db.achievements).
 local _, ns = ...
 
+-- Every look earns the common amount; rare and unique beasts earn their own
+-- amount on top, per NPC (a rare often wears a common look).
 ns.POINTS = {
     seen = { common = 1, rare = 5, unique = 10 },
     tamed = { common = 5, rare = 25, unique = 50 }, -- on top of documenting it
@@ -48,30 +50,33 @@ end
 local function CollectStats()
     local stats = {
         total = 0, seen = 0, tamed = 0,
-        byRarity = {}, -- [rarity] = { total, seen, tamed }
+        byRarity = {}, -- [rarity] = { total, seen, tamed }: rare and unique beasts, per NPC
         families = {}, -- [name] = { total, seen, tamed }
         lookPoints = 0, seenPoints = 0, tamePoints = 0,
     }
     for _, family in ipairs(ns:GetDexFamilies()) do
         stats.families[family.name] = { total = family.total, seen = family.seen, tamed = family.tamed }
-        for _, group in ipairs(family.models) do
-            for _, info in ipairs(group.looks) do
-                local rarity = info.rarity or "common"
-                local counts = stats.byRarity[rarity] or { total = 0, seen = 0, tamed = 0 }
-                stats.byRarity[rarity] = counts
-                stats.total, counts.total = stats.total + 1, counts.total + 1
-                if info.status then
-                    stats.seen, counts.seen = stats.seen + 1, counts.seen + 1
-                    stats.seenPoints = stats.seenPoints + (ns.POINTS.seen[rarity] or 1)
-                end
-                if info.status == "tamed" then
-                    stats.tamed, counts.tamed = stats.tamed + 1, counts.tamed + 1
-                    stats.tamePoints = stats.tamePoints + (ns.POINTS.tamed[rarity] or 5)
-                end
-            end
+        stats.total, stats.seen, stats.tamed = stats.total + family.total, stats.seen + family.seen,
+            stats.tamed + family.tamed
+        stats.seenPoints = stats.seenPoints + family.seen * ns.POINTS.seen.common
+        stats.tamePoints = stats.tamePoints + family.tamed * ns.POINTS.tamed.common
+    end
+    for _, rare in ipairs(ns:GetRareBeasts()) do
+        local rarity = rare.rarity
+        local counts = stats.byRarity[rarity] or { total = 0, seen = 0, tamed = 0 }
+        stats.byRarity[rarity] = counts
+        counts.total = counts.total + 1
+        if rare.status then
+            counts.seen = counts.seen + 1
+            stats.seenPoints = stats.seenPoints + (ns.POINTS.seen[rarity] or 0)
+        end
+        if rare.status == "tamed" then
+            counts.tamed = counts.tamed + 1
+            stats.tamePoints = stats.tamePoints + (ns.POINTS.tamed[rarity] or 0)
         end
     end
     stats.lookPoints = stats.seenPoints + stats.tamePoints
+    stats.challenges = ns.GetChallengeHistory and #ns:GetChallengeHistory() or 0
     return stats
 end
 
@@ -115,6 +120,10 @@ local ACHIEVEMENTS = {
       progress = function(s) return (Rarity(s, "rare", "tamed")), 5 end },
     { id = "tameUnique", name = "One of a Kind", desc = "Tame a unique beast", points = 25,
       progress = function(s) return math.min(1, (Rarity(s, "unique", "tamed"))), 1 end },
+    { id = "challenge1", name = "Wheel of Fate", desc = "Complete a Daily Tame Challenge", points = 10,
+      progress = function(s) return s.challenges, 1 end },
+    { id = "challenge10", name = "Fortune Favors the Hunter", desc = "Complete 10 Daily Tame Challenges", points = 25,
+      progress = function(s) return s.challenges, 10 end },
 }
 
 -- One per family: document every look in it.

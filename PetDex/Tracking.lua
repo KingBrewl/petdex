@@ -154,23 +154,10 @@ local function SafeCall(fn, ...)
     end
 end
 
--- The active pet's spellbook: { { name, rank, passive }, ... }.
+-- The active pet's spellbook: { { name, rank, passive }, ... } (PetAPI.lua
+-- reads Forever's spellbook or the old one).
 function ns:GetPetAbilities()
-    local abilities = {}
-    local count = SafeCall(HasPetSpells)
-    if not count or count == 0 then return abilities end
-    local bookType = BOOKTYPE_PET or "pet"
-    for i = 1, count do
-        local name, rank = SafeCall(GetSpellBookItemName, i, bookType)
-        if not name then
-            name, rank = SafeCall(GetSpellName, i, bookType)
-        end
-        if name then
-            table.insert(abilities, { name = name, rank = (rank ~= "" and rank) or nil,
-                passive = SafeCall(IsPassiveSpell, i, bookType) and true or nil })
-        end
-    end
-    return abilities
+    return ns.Pet.Abilities()
 end
 
 -- The rank number in "Rank 4", or 1 for abilities without ranks.
@@ -178,31 +165,47 @@ function ns.RankNumber(rank)
     return tonumber(rank and tostring(rank):match("(%d+)")) or 1
 end
 
--- The Beast Training window lists the pet abilities the hunter has learned.
--- Remember the highest rank of each, per character: char.training[name].
-local function ScanBeastTraining()
+-- Beast Training lists the pet abilities the hunter has learned. Remember
+-- the highest rank of each, per character: char.training[name]. The ranks
+-- the active pet knows count too, since the window can hide those rows.
+local function SaveTraining(known)
+    for _, ability in ipairs(ns:GetPetAbilities()) do
+        if ns.PetAbilities and ns.PetAbilities[ability.name] then
+            local rank = ns.RankNumber(ability.rank)
+            known[ability.name] = math.max(known[ability.name] or 0, rank)
+        end
+    end
+    ns.GetCharData().training = known
+    ns:Debug("beast training read:", (function() local n = 0 for _ in pairs(known) do n = n + 1 end return n end)(),
+        "abilities")
+    if ns.OnCollectionChanged then ns:OnCollectionChanged() end
+end
+
+-- Forever: Beast Training opens in the trainer window.
+local function ScanTrainer()
     if ns.playerClass ~= "HUNTER" then return end
-    local skillLine = SafeCall(GetCraftDisplaySkillLine)
-    if skillLine ~= "Beast Training" then return end
+    local known = ns.Pet.ReadBeastTraining()
+    if known then SaveTraining(known) end
+end
+ns:On("TRAINER_SHOW", ScanTrainer)
+ns:On("TRAINER_UPDATE", ScanTrainer)
+
+-- Classic: Beast Training was a Craft window.
+local function ScanCraft()
+    if ns.playerClass ~= "HUNTER" then return end
+    if SafeCall(GetCraftDisplaySkillLine) ~= "Beast Training" then return end
     local count = SafeCall(GetNumCrafts) or 0
     local known = {}
     for i = 1, count do
         local ok, name, rank, kind = pcall(GetCraftInfo, i)
         if ok and name and kind ~= "header" and not ns.IsSecret(name) then
-            local number = ns.RankNumber(rank)
-            if not known[name] or number > known[name] then
-                known[name] = number
-            end
+            known[name] = math.max(known[name] or 0, ns.RankNumber(rank))
         end
     end
-    if next(known) then
-        ns.GetCharData().training = known
-        ns:Debug("beast training scanned:", count, "entries")
-        if ns.OnCollectionChanged then ns:OnCollectionChanged() end
-    end
+    if next(known) then SaveTraining(known) end
 end
-ns:On("CRAFT_SHOW", ScanBeastTraining)
-ns:On("CRAFT_UPDATE", ScanBeastTraining)
+ns:On("CRAFT_SHOW", ScanCraft)
+ns:On("CRAFT_UPDATE", ScanCraft)
 
 -- Learned from the pet trainer, not from the beast.
 local TRAINER_ABILITIES = { Growl = true }
@@ -272,20 +275,22 @@ ns:On("UNIT_PET", function(_, unit)
 end)
 
 ---------------------------------------------------------------------------
--- Stable: no GUIDs here, so match stabled pets by name and family. Pets
--- that don't match (renamed, ambiguous) are kept so the UI can let the
--- player assign them later.
+-- Stable: Forever tells us the creature each pet came from; otherwise
+-- match stabled pets by name and family. Pets that don't match (renamed,
+-- ambiguous) are kept so the UI can let the player assign them later.
 ---------------------------------------------------------------------------
 local function ScanStable()
-    if ns.playerClass ~= "HUNTER" or not GetStablePetInfo then return end
+    if ns.playerClass ~= "HUNTER" then return end
+    local pets = ns.Pet.StablePets()
     local char = ns.GetCharData()
     wipe(char.unidentified)
     wipe(char.stable)
-    local slots = GetNumStableSlots and GetNumStableSlots() or 0
-    for slot = 0, slots do -- slot 0 is the active pet
-        local icon, name, level, family = GetStablePetInfo(slot)
-        if name then
-            local npcID = char.petNames[name] or ns:MatchByName(name, family)
+    char.stableVisited = time()
+    for _, pet in ipairs(pets) do
+        local name, level, family, icon, slot = pet.name, pet.level, pet.family, pet.icon, pet.slot
+        do
+            local fromCreature = pet.creatureID and ns:GetBeast(pet.creatureID) and pet.creatureID
+            local npcID = fromCreature or char.petNames[name] or ns:MatchByName(name, family)
             table.insert(char.stable, { slot = slot, name = name, level = level, family = family,
                 icon = icon, npcID = npcID })
             if npcID then

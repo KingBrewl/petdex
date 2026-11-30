@@ -2,27 +2,34 @@
 ## Title: PetDex
 ## Notes: A collection log for hunters. Find, tame and collect every beast in Azeroth.
 ## Author: KingBrewl
-## Version: 0.1.0
+## Version: 0.2.0
 ## SavedVariables: PetDexDB
 
 Core.lua
 Data\Beasts.lua
+Data\Looks.lua
+Data\PetSpells.lua
+Data\PetAbilities.lua
 Data\Overrides.lua
 Data\Families.lua
 Data\FamilyData.lua
-Data\PetSpells.lua
 Collection.lua
+PetAPI.lua
 Map.lua
 Points.lua
 Tracking.lua
+PetCare.lua
+Challenge.lua
 Tooltip.lua
 Skin.lua
 BeastStage.lua
 DexWindow.lua
 Views\Overview.lua
+Views\Dex.lua
 Views\Hunt.lua
 Views\Training.lua
 Views\Pets.lua
+Views\Challenge.lua
 Views\Profile.lua
 Toast.lua
 MinimapButton.lua

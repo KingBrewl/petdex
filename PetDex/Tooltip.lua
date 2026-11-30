@@ -25,9 +25,8 @@ local function AddStatus(tooltip, guid, unit)
     local looks = ns:GetLooks(npcID)
     local text
     if #looks == 1 then
-        local look = ns:GetLook(looks[1])
         text = (STATUS_TEXT[ns:GetLookStatus(looks[1])] or UNTAMED_TEXT)
-            .. (RARITY_TEXT[look and look.rarity] or "")
+            .. (RARITY_TEXT[beast.rarity] or "")
     else
         -- We can't tell which look this one is wearing, so summarise them all.
         local tamed = 0
@@ -36,7 +35,7 @@ local function AddStatus(tooltip, guid, unit)
                 tamed = tamed + 1
             end
         end
-        text = ("%d/%d looks tamed"):format(tamed, #looks)
+        text = ("%d/%d looks tamed"):format(tamed, #looks) .. (RARITY_TEXT[beast.rarity] or "")
     end
     tooltip:AddLine("|cff33ff99PetDex|r: " .. text)
     if beast.note then
